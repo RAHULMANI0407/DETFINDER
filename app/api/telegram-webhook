@@ -1,19 +1,25 @@
-import { NextResponse } from 'next/server';
-import { dataset } from '../../../data/dataset';
+import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { dataset } from "../data/dataset";
 
-export async function POST(request: Request) {
+export default async function handler(
+  req: VercelRequest,
+  res: VercelResponse
+) {
+  // Only accept POST requests
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+
   try {
-    const update = await request.json();
+    const update = req.body;
 
     // Check if the update is an inline query from Telegram
-    if (update.inline_query) {
+    if (update && update.inline_query) {
       const queryId = update.inline_query.id;
       const queryText = update.inline_query.query.toLowerCase().trim();
 
       // ==========================================
-      // PLACEHOLDER FOR DATABASE SEARCH LOGIC
-      // Replace this section with your actual database/ORM logic.
-      // Currently using the local `dataset.ts` for demonstration.
+      // DATABASE SEARCH LOGIC
       // ==========================================
       let results = dataset;
       if (queryText) {
@@ -31,11 +37,11 @@ export async function POST(request: Request) {
       // Map the results into Telegram's required InlineQueryResultArticle format
       const inlineResults = limitedResults.map((item) => {
         // Markdown-formatted message text with link
-        const messageText = `🎬 *${item.title}*\n\n${item.description}\n\n[Watch / Download Here](${item.telegram_link})`;
+        const messageText = `🎬 *${item.title}*\n\n${item.description}\n\n[Watch / Download Here](${item.telegram_link || 'https://google.com'})`;
 
         return {
           type: 'article',
-          id: item.id,
+          id: item.id.toString(),
           title: item.title,
           description: item.description,
           thumb_url: item.image || undefined,
@@ -49,8 +55,7 @@ export async function POST(request: Request) {
       const botToken = process.env.BOT_TOKEN;
       if (!botToken) {
         console.error('BOT_TOKEN environment variable is not set.');
-        // Return 200 anyway so Telegram stops retrying
-        return NextResponse.json({ error: 'Missing token' }, { status: 200 });
+        return res.status(200).json({ error: 'Missing token' }); // Return 200 to stop retries
       }
 
       // Send the mapped results back to Telegram via answerInlineQuery
@@ -72,30 +77,13 @@ export async function POST(request: Request) {
       }
     }
 
-    // Always return a 200 NextResponse upon success (or handled error)
+    // Always return a 200 OK status upon success (or handled error)
     // to prevent Telegram from continually retrying the webhook.
-    return NextResponse.json({ success: true }, { status: 200 });
+    return res.status(200).json({ success: true });
 
   } catch (error) {
     console.error('Webhook processing error:', error);
     // Return 200 even on catch to stop Telegram retries
-    return NextResponse.json({ success: false }, { status: 200 });
+    return res.status(200).json({ success: false });
   }
 }
-
-/**
- * INSTRUCTIONS FOR SETTING UP THE WEBHOOK
- * 
- * To tell Telegram to send updates to this endpoint, you need to set the webhook URL.
- * You only need to do this once.
- * 
- * 1. Deploy your Next.js application to Vercel (or another host).
- * 2. Get your production URL (e.g., https://your-app.vercel.app).
- * 3. Open your web browser and navigate to this URL, replacing <BOT_TOKEN> with your token 
- *    and <YOUR_URL> with your actual deployed URL:
- * 
- * https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=https://<YOUR_URL>/api/telegram-webhook
- * 
- * If successful, you will see a JSON response like:
- * { "ok": true, "result": true, "description": "Webhook was set" }
- */
