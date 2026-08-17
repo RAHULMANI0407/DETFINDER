@@ -1,0 +1,101 @@
+import { NextResponse } from 'next/server';
+import { dataset } from '../../../data/dataset';
+
+export async function POST(request: Request) {
+  try {
+    const update = await request.json();
+
+    // Check if the update is an inline query from Telegram
+    if (update.inline_query) {
+      const queryId = update.inline_query.id;
+      const queryText = update.inline_query.query.toLowerCase().trim();
+
+      // ==========================================
+      // PLACEHOLDER FOR DATABASE SEARCH LOGIC
+      // Replace this section with your actual database/ORM logic.
+      // Currently using the local `dataset.ts` for demonstration.
+      // ==========================================
+      let results = dataset;
+      if (queryText) {
+        results = dataset.filter((item) =>
+          item.title.toLowerCase().includes(queryText) ||
+          item.description.toLowerCase().includes(queryText) ||
+          item.keywords.some((kw) => kw.toLowerCase().includes(queryText))
+        );
+      }
+      
+      // Limit to 50 results (Telegram's maximum for answerInlineQuery)
+      const limitedResults = results.slice(0, 50);
+      // ==========================================
+
+      // Map the results into Telegram's required InlineQueryResultArticle format
+      const inlineResults = limitedResults.map((item) => {
+        // Markdown-formatted message text with link
+        const messageText = `🎬 *${item.title}*\n\n${item.description}\n\n[Watch / Download Here](${item.telegram_link})`;
+
+        return {
+          type: 'article',
+          id: item.id,
+          title: item.title,
+          description: item.description,
+          thumb_url: item.image || undefined,
+          input_message_content: {
+            message_text: messageText,
+            parse_mode: 'Markdown',
+          },
+        };
+      });
+
+      const botToken = process.env.BOT_TOKEN;
+      if (!botToken) {
+        console.error('BOT_TOKEN environment variable is not set.');
+        // Return 200 anyway so Telegram stops retrying
+        return NextResponse.json({ error: 'Missing token' }, { status: 200 });
+      }
+
+      // Send the mapped results back to Telegram via answerInlineQuery
+      const telegramApiUrl = `https://api.telegram.org/bot${botToken}/answerInlineQuery`;
+      const telegramResponse = await fetch(telegramApiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          inline_query_id: queryId,
+          results: inlineResults,
+        }),
+      });
+
+      if (!telegramResponse.ok) {
+        const errorData = await telegramResponse.text();
+        console.error('Telegram API Error:', errorData);
+      }
+    }
+
+    // Always return a 200 NextResponse upon success (or handled error)
+    // to prevent Telegram from continually retrying the webhook.
+    return NextResponse.json({ success: true }, { status: 200 });
+
+  } catch (error) {
+    console.error('Webhook processing error:', error);
+    // Return 200 even on catch to stop Telegram retries
+    return NextResponse.json({ success: false }, { status: 200 });
+  }
+}
+
+/**
+ * INSTRUCTIONS FOR SETTING UP THE WEBHOOK
+ * 
+ * To tell Telegram to send updates to this endpoint, you need to set the webhook URL.
+ * You only need to do this once.
+ * 
+ * 1. Deploy your Next.js application to Vercel (or another host).
+ * 2. Get your production URL (e.g., https://your-app.vercel.app).
+ * 3. Open your web browser and navigate to this URL, replacing <BOT_TOKEN> with your token 
+ *    and <YOUR_URL> with your actual deployed URL:
+ * 
+ * https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=https://<YOUR_URL>/api/telegram-webhook
+ * 
+ * If successful, you will see a JSON response like:
+ * { "ok": true, "result": true, "description": "Webhook was set" }
+ */
