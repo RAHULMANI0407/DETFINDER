@@ -1,10 +1,6 @@
-import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { dataset } from "../data/dataset";
 
-export default async function handler(
-  req: VercelRequest,
-  res: VercelResponse
-) {
+export default async function handler(req, res) {
   // Only accept POST requests
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
@@ -18,26 +14,21 @@ export default async function handler(
       const queryId = update.inline_query.id;
       const queryText = update.inline_query.query.toLowerCase().trim();
 
-      // ==========================================
-      // DATABASE SEARCH LOGIC
-      // ==========================================
+      // Search your dataset
       let results = dataset;
       if (queryText) {
         results = dataset.filter((item) =>
-          item.title.toLowerCase().includes(queryText) ||
-          item.description.toLowerCase().includes(queryText) ||
-          item.keywords.some((kw) => kw.toLowerCase().includes(queryText))
+          (item.title && item.title.toLowerCase().includes(queryText)) ||
+          (item.description && item.description.toLowerCase().includes(queryText))
         );
       }
       
-      // Limit to 50 results (Telegram's maximum for answerInlineQuery)
       const limitedResults = results.slice(0, 50);
-      // ==========================================
 
-      // Map the results into Telegram's required InlineQueryResultArticle format
+      // Map the results for Telegram
       const inlineResults = limitedResults.map((item) => {
-        // Markdown-formatted message text with link
-        const messageText = `🎬 *${item.title}*\n\n${item.description}\n\n[Watch / Download Here](${item.telegram_link || 'https://google.com'})`;
+        const link = item.telegram_link || 'https://google.com';
+        const messageText = `🎬 *${item.title}*\n\n${item.description}\n\n[Watch / Download Here](${link})`;
 
         return {
           type: 'article',
@@ -54,36 +45,26 @@ export default async function handler(
 
       const botToken = process.env.BOT_TOKEN;
       if (!botToken) {
-        console.error('BOT_TOKEN environment variable is not set.');
-        return res.status(200).json({ error: 'Missing token' }); // Return 200 to stop retries
+        console.error('BOT_TOKEN is missing!');
+        return res.status(200).json({ error: 'Missing token' }); 
       }
 
-      // Send the mapped results back to Telegram via answerInlineQuery
+      // Send to Telegram
       const telegramApiUrl = `https://api.telegram.org/bot${botToken}/answerInlineQuery`;
-      const telegramResponse = await fetch(telegramApiUrl, {
+      await fetch(telegramApiUrl, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           inline_query_id: queryId,
           results: inlineResults,
         }),
       });
-
-      if (!telegramResponse.ok) {
-        const errorData = await telegramResponse.text();
-        console.error('Telegram API Error:', errorData);
-      }
     }
 
-    // Always return a 200 OK status upon success (or handled error)
-    // to prevent Telegram from continually retrying the webhook.
     return res.status(200).json({ success: true });
 
   } catch (error) {
-    console.error('Webhook processing error:', error);
-    // Return 200 even on catch to stop Telegram retries
+    console.error('Webhook error:', error);
     return res.status(200).json({ success: false });
   }
 }
