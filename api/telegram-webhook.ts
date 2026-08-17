@@ -1,14 +1,17 @@
+import { dataset } from "../data/dataset";
+
 export default async function handler(req: any, res: any) {
   try {
-    // 1. If someone visits the URL in a browser, show them this instead of crashing
     if (req.method !== 'POST') {
       return res.status(200).json({ 
         status: 'Online', 
-        message: 'Webhook is running perfectly! Waiting for Telegram POST requests.' 
+        message: 'Webhook is running perfectly with static imports! Waiting for Telegram POST requests.' 
       });
     }
 
-    const update = req.body;
+    // Safely parse the body if Vercel passes it as a string
+    const update = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+    
     if (!update || !update.inline_query) {
       return res.status(200).json({ success: true, note: 'Not an inline query' });
     }
@@ -16,16 +19,6 @@ export default async function handler(req: any, res: any) {
     const queryId = update.inline_query.id;
     const queryText = (update.inline_query.query || '').toLowerCase().trim();
 
-    // 2. Dynamically import the dataset (prevents Vercel cold-boot crashes)
-    let dataset = [];
-    try {
-      const dataModule = await import('../data/dataset');
-      dataset = dataModule.dataset || [];
-    } catch (importErr: any) {
-      return res.status(200).json({ error: "Dataset import failed", details: importErr.message });
-    }
-
-    // 3. Search the dataset
     let results = dataset;
     if (queryText) {
       results = dataset.filter((item: any) =>
@@ -35,7 +28,6 @@ export default async function handler(req: any, res: any) {
     }
     const limitedResults = results.slice(0, 50);
 
-    // 4. Map the results for Telegram
     const inlineResults = limitedResults.map((item: any) => {
       const link = item.telegram_link || 'https://google.com';
       const messageText = `🎬 *${item.title}*\n\n${item.description}\n\n[Watch / Download Here](${link})`;
@@ -53,7 +45,6 @@ export default async function handler(req: any, res: any) {
       };
     });
 
-    // 5. Send results to Telegram
     const botToken = process.env.BOT_TOKEN;
     if (!botToken) {
       return res.status(200).json({ error: 'BOT_TOKEN is missing in Vercel' });
@@ -78,7 +69,6 @@ export default async function handler(req: any, res: any) {
     return res.status(200).json({ success: true, mapped_count: inlineResults.length });
 
   } catch (error: any) {
-    // If absolutely anything fails, send the error back as JSON so we can read it
-    return res.status(200).json({ error: 'Fatal Webhook Error', message: error.message });
+    return res.status(200).json({ error: 'Fatal Webhook Error', message: error.message, stack: error.stack });
   }
 }
