@@ -9,9 +9,29 @@ import { Login } from './components/Login';
 import { AdminDashboard } from './components/AdminDashboard';
 import { DetailModal } from './components/DetailModal';
 import { MovieRecommender } from './components/MovieRecommender';
-import { ContentType, Language, SearchResult, User, UserRole, ContentItem } from './types';
-import { collection, getDocs } from 'firebase/firestore';
-import { db } from './lib/firebase';
+import { AdSlot } from './components/AdSlot';
+import { RequestModal } from './components/RequestModal';
+import { ContentType, Language, SearchResult, SiteSettings, User, UserRole, ContentItem } from './types';
+import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { auth, db } from './lib/firebase';
+
+const DEFAULT_SITE_SETTINGS: SiteSettings = {
+  adSlots: {
+    belowHero: false,
+    betweenResults: false,
+    aboveFooter: false,
+  },
+  adSlotIds: {
+    belowHero: '',
+    betweenResults: '',
+    aboveFooter: '',
+  },
+  announcementText: 'Follow @doraemon_ever_tamil on Instagram for more!',
+  announcementLink: 'https://www.instagram.com/doraemon_ever_tamil/',
+  telegramLink: 'https://t.me/doraemon_ever_tamil',
+  instagramLink: 'https://www.instagram.com/doraemon_ever_tamil/',
+};
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -26,18 +46,33 @@ const App: React.FC = () => {
   const [currentQuery, setCurrentQuery] = useState('');
   const [showFollowPopup, setShowFollowPopup] = useState(false);
   const [selectedItem, setSelectedItem] = useState<ContentItem | null>(null);
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [requestModal, setRequestModal] = useState<{
+    isOpen: boolean;
+    type: 'request' | 'broken_link';
+    title: string;
+    itemId?: string;
+  }>({ isOpen: false, type: 'request', title: '' });
 
-  // Load persistent user, custom data, and Firestore content_items on mount
+  // Listen to Firebase Auth state & load Firestore content + settings
   useEffect(() => {
-    const storedUser = localStorage.getItem('det_user');
-    if (storedUser) setUser(JSON.parse(storedUser));
+    const unsubscribeAuth = onAuthStateChanged(auth, (firebaseUser) => {
+      if (firebaseUser) {
+        setUser({
+          id: firebaseUser.uid,
+          username: firebaseUser.email || 'Admin',
+          role: UserRole.ADMIN,
+        });
+      } else {
+        setUser(null);
+        setShowAdmin(false);
+      }
+    });
 
-    let localCustom: ContentItem[] = [];
     const storedCustom = localStorage.getItem('det_custom_data');
     if (storedCustom) {
       try {
-        localCustom = JSON.parse(storedCustom);
-        setCustomDataset(localCustom);
+        setCustomDataset(JSON.parse(storedCustom));
       } catch (err) {
         console.error('Failed to parse local custom data:', err);
       }
@@ -46,10 +81,10 @@ const App: React.FC = () => {
     const fetchFirestoreContent = async () => {
       try {
         const snap = await getDocs(collection(db, 'content_items'));
-        const firestoreItems: ContentItem[] = snap.docs.map((doc) => {
-          const data = doc.data();
+        const firestoreItems: ContentItem[] = snap.docs.map((d) => {
+          const data = d.data();
           return {
-            id: doc.id,
+            id: d.id,
             type: (data.type as ContentType) || ContentType.MOVIE,
             title: data.title || '',
             season: data.season || undefined,
@@ -73,25 +108,49 @@ const App: React.FC = () => {
       }
     };
 
+    const fetchSiteSettings = async () => {
+      try {
+        const snap = await getDoc(doc(db, 'site_settings', 'main'));
+        if (snap.exists()) {
+          const data = snap.data() as Partial<SiteSettings>;
+          setSiteSettings({
+            ...DEFAULT_SITE_SETTINGS,
+            ...data,
+            adSlots: { ...DEFAULT_SITE_SETTINGS.adSlots, ...(data.adSlots || {}) },
+            adSlotIds: { ...DEFAULT_SITE_SETTINGS.adSlotIds, ...(data.adSlotIds || {}) },
+          });
+        }
+      } catch (err) {
+        console.error('Failed to load site settings:', err);
+      }
+    };
+
     fetchFirestoreContent();
+    fetchSiteSettings();
 
     const timer = setTimeout(() => {
       setShowFollowPopup(true);
     }, 2000);
-    return () => clearTimeout(timer);
+    return () => {
+      unsubscribeAuth();
+      clearTimeout(timer);
+    };
   }, []);
 
   const combinedDataset = useMemo(() => [...initialDataset, ...customDataset], [customDataset]);
 
   const handleLogin = (u: User) => {
     setUser(u);
-    localStorage.setItem('det_user', JSON.stringify(u));
     setShowLogin(false);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+    } catch (err) {
+      console.error('Sign out error:', err);
+    }
     setUser(null);
-    localStorage.removeItem('det_user');
     setShowAdmin(false);
   };
 
@@ -99,6 +158,33 @@ const App: React.FC = () => {
     setCustomDataset((prev) => {
       if (prev.some((existing) => existing.id === item.id)) return prev;
       const updated = [item, ...prev];
+      localStorage.setItem('det_custom_data', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const handleUpdateItem = (updatedItem: ContentItem) => {
+    setCustomDataset((prev) => {
+      const updated = prev.map((item) => (item.id === updatedItem.id ? updatedItem : item));
+      localStorage.setItem('det_custom_data', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const handleDeleteItem = (id: string) => {
+    setCustomDataset((prev) => {
+      const updated = prev.filter((item) => item.id !== id);
+      localStorage.setItem('det_custom_data', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const handleBulkAddItems = (items: ContentItem[]) => {
+    setCustomDataset((prev) => {
+      const merged = new Map<string, ContentItem>();
+      for (const item of items) merged.set(item.id, item);
+      for (const item of prev) merged.set(item.id, item);
+      const updated = Array.from(merged.values());
       localStorage.setItem('det_custom_data', JSON.stringify(updated));
       return updated;
     });
@@ -236,10 +322,40 @@ const App: React.FC = () => {
     <div className="min-h-screen flex flex-col bg-[#f8fafc] pb-[80px] md:pb-0">
       <FollowPopup isVisible={showFollowPopup} onClose={() => setShowFollowPopup(false)} />
       <AIAssistant />
-      <DetailModal item={selectedItem} onClose={() => setSelectedItem(null)} />
-      
+      <DetailModal
+        item={selectedItem}
+        onClose={() => setSelectedItem(null)}
+        onReportBrokenLink={(item) => {
+          setSelectedItem(null);
+          setRequestModal({
+            isOpen: true,
+            type: 'broken_link',
+            title: item.title,
+            itemId: item.id,
+          });
+        }}
+      />
+      <RequestModal
+        isOpen={requestModal.isOpen}
+        onClose={() => setRequestModal((prev) => ({ ...prev, isOpen: false }))}
+        initialType={requestModal.type}
+        initialTitle={requestModal.title}
+        itemId={requestModal.itemId}
+      />
+
       {showLogin && <Login onLogin={handleLogin} onClose={() => setShowLogin(false)} />}
-      {showAdmin && <AdminDashboard onAddItem={handleAddItem} onClose={() => setShowAdmin(false)} />}
+      {showAdmin && user && (
+        <AdminDashboard
+          onClose={() => setShowAdmin(false)}
+          firestoreItems={customDataset}
+          onAddItem={handleAddItem}
+          onUpdateItem={handleUpdateItem}
+          onDeleteItem={handleDeleteItem}
+          onBulkAddItems={handleBulkAddItems}
+          siteSettings={siteSettings}
+          onUpdateSettings={setSiteSettings}
+        />
+      )}
 
       {/* Top Header */}
       <header className="bg-white border-b border-blue-100 sticky top-0 z-[45] shadow-sm">
@@ -291,7 +407,7 @@ const App: React.FC = () => {
                 <span>ADMIN</span>
               </button>
             )}
-            <a href="https://t.me/doraemon_ever_tamil" target="_blank" className="bg-[#229ED9] text-white p-2.5 sm:px-4 sm:py-2 rounded-xl text-xs font-bold hover:bg-[#1e88ba] transition-all shadow-md flex items-center gap-2">
+            <a href={siteSettings.telegramLink} target="_blank" rel="noopener noreferrer" className="bg-[#229ED9] text-white p-2.5 sm:px-4 sm:py-2 rounded-xl text-xs font-bold hover:bg-[#1e88ba] transition-all shadow-md flex items-center gap-2">
               <i className="fa-brands fa-telegram"></i>
               <span className="hidden sm:inline">JOIN</span>
             </a>
@@ -368,9 +484,9 @@ const App: React.FC = () => {
       </nav>
 
       <main className="flex-grow">
-        <a href="https://www.instagram.com/doraemon_ever_tamil/" target="_blank" rel="noopener noreferrer" className="block bg-gradient-to-r from-purple-600 via-pink-500 to-orange-500 text-white text-center py-2.5 px-4 text-xs sm:text-sm font-bold shadow-md hover:brightness-110 transition-all sticky top-[61px] lg:top-[61px] z-30">
+        <a href={siteSettings.announcementLink} target="_blank" rel="noopener noreferrer" className="block bg-gradient-to-r from-purple-600 via-pink-500 to-orange-500 text-white text-center py-2.5 px-4 text-xs sm:text-sm font-bold shadow-md hover:brightness-110 transition-all sticky top-[61px] lg:top-[61px] z-30">
           <i className="fa-brands fa-instagram mr-2 text-lg align-middle"></i>
-          Follow @doraemon_ever_tamil on Instagram for more!
+          {siteSettings.announcementText}
         </a>
 
         {/* Movie Recommender Section - ONLY Show when not showing a search list */}
@@ -395,6 +511,8 @@ const App: React.FC = () => {
             )}
           </div>
         </section>
+
+        <AdSlot enabled={siteSettings.adSlots.belowHero} slotId={siteSettings.adSlotIds.belowHero} />
 
         {isShowingList && (
           <section id="results-section" className={`max-w-7xl mx-auto px-4 sm:px-6 py-10 transition-all duration-300 ease-in-out ${isTransitioning ? 'opacity-0 translate-y-6 scale-95' : 'opacity-100 translate-y-0 scale-100'}`}>
@@ -430,6 +548,9 @@ const App: React.FC = () => {
             )}
 
             {/* RELATED RESULTS */}
+            {bestMatches.length > 0 && relatedMatches.length > 0 && (
+              <AdSlot enabled={siteSettings.adSlots.betweenResults} slotId={siteSettings.adSlotIds.betweenResults} />
+            )}
             {relatedMatches.length > 0 && (
               <div>
                 <div className="flex items-center gap-3 mb-6">
@@ -458,13 +579,23 @@ const App: React.FC = () => {
                 <div className="text-6xl mb-6">🛸</div>
                 <h4 className="text-xl font-black text-slate-800 mb-2">No results found</h4>
                 <p className="text-slate-500 text-sm mb-8">Try adjusting your filters or searching for something else!</p>
-                <button onClick={resetSearch} className="bg-slate-900 text-white px-8 py-3 rounded-2xl text-sm font-bold shadow-lg hover:bg-slate-800 transition-all active:scale-95">
-                  Clear Search
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <button onClick={resetSearch} className="bg-slate-900 text-white px-8 py-3 rounded-2xl text-sm font-bold shadow-lg hover:bg-slate-800 transition-all active:scale-95">
+                    Clear Search
+                  </button>
+                  <button
+                    onClick={() => setRequestModal({ isOpen: true, type: 'request', title: currentQuery })}
+                    className="bg-blue-50 text-blue-600 border border-blue-200 px-6 py-3 rounded-2xl text-sm font-bold hover:bg-blue-100 transition-all"
+                  >
+                    Request This Content
+                  </button>
+                </div>
               </div>
             )}
           </section>
         )}
+
+        <AdSlot enabled={siteSettings.adSlots.aboveFooter} slotId={siteSettings.adSlotIds.aboveFooter} />
 
         {/* Official Disclaimer Section */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 mb-12">
@@ -490,6 +621,8 @@ const App: React.FC = () => {
             </div>
           </div>
         </section>
+
+        <AdSlot enabled={siteSettings.adSlots.belowHero} slotId={siteSettings.adSlotIds.belowHero} />
       </main>
 
       <footer className="bg-slate-900 text-white pt-16 pb-12">
@@ -509,12 +642,18 @@ const App: React.FC = () => {
               <button onClick={() => handleNavClick(ContentType.MOVIE)} className="text-slate-400 hover:text-white transition-colors text-sm font-bold">Movies</button>
               <button onClick={() => handleNavClick(ContentType.EPISODE)} className="text-slate-400 hover:text-white transition-colors text-sm font-bold">Episodes</button>
               <button onClick={scrollToSearch} className="text-blue-400 hover:text-blue-300 transition-colors text-sm font-black italic">AI Finder</button>
+              <button
+                onClick={() => setRequestModal({ isOpen: true, type: 'request', title: '' })}
+                className="text-slate-400 hover:text-white transition-colors text-sm font-bold"
+              >
+                Request / Report Link
+              </button>
             </div>
 
             <div className="flex flex-col gap-4">
               <h4 className="text-xs font-black uppercase tracking-[0.3em] text-blue-400 mb-2">Connect</h4>
-              <a href="https://t.me/doraemon_ever_tamil" target="_blank" className="flex items-center justify-center sm:justify-start gap-3 text-slate-400 hover:text-[#229ED9] transition-colors text-sm font-bold"><i className="fa-brands fa-telegram text-xl"></i> Telegram Channel</a>
-              <a href="https://www.instagram.com/doraemon_ever_tamil/" target="_blank" className="flex items-center justify-center sm:justify-start gap-3 text-slate-400 hover:text-pink-400 transition-colors text-sm font-bold"><i className="fa-brands fa-instagram text-xl"></i> Instagram Feed</a>
+              <a href={siteSettings.telegramLink} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center sm:justify-start gap-3 text-slate-400 hover:text-[#229ED9] transition-colors text-sm font-bold"><i className="fa-brands fa-telegram text-xl"></i> Telegram Channel</a>
+              <a href={siteSettings.instagramLink} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center sm:justify-start gap-3 text-slate-400 hover:text-pink-400 transition-colors text-sm font-bold"><i className="fa-brands fa-instagram text-xl"></i> Instagram Feed</a>
             </div>
           </div>
 

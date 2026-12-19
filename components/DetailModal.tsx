@@ -5,9 +5,10 @@ import { ContentItem, Language } from '../types';
 interface DetailModalProps {
   item: ContentItem | null;
   onClose: () => void;
+  onReportBrokenLink?: (item: ContentItem) => void;
 }
 
-export const DetailModal: React.FC<DetailModalProps> = ({ item, onClose }) => {
+export const DetailModal: React.FC<DetailModalProps> = ({ item, onClose, onReportBrokenLink }) => {
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
@@ -106,6 +107,18 @@ export const DetailModal: React.FC<DetailModalProps> = ({ item, onClose }) => {
           <p className="text-center text-[10px] text-slate-400 font-medium">
             You will be redirected to the Telegram channel.
           </p>
+          {onReportBrokenLink && (
+            <div className="mt-3 text-center">
+              <button
+                type="button"
+                onClick={() => onReportBrokenLink(item)}
+                className="text-[11px] font-bold text-slate-400 hover:text-red-500 transition-colors inline-flex items-center gap-1.5"
+              >
+                <i className="fa-solid fa-flag"></i>
+                Report broken link
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

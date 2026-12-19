@@ -83,6 +83,10 @@ function getFuzzyScore(query: string, target: string): number {
 ======================= */
 
 export class SearchService {
+  static clearMemoryCache(): void {
+    memoryCache.clear();
+  }
+
   static getSuggestions(query: string, extraItems: ContentItem[] = []): string[] {
     const q = query.toLowerCase().trim();
     if (q.length < 2) return [];

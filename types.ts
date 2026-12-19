@@ -50,3 +50,30 @@ export interface SearchResult {
   intentType?: string;
   status?: 'ok' | 'limit_reached';
 }
+
+export interface SiteSettings {
+  adSlots: {
+    belowHero: boolean;
+    betweenResults: boolean;
+    aboveFooter: boolean;
+  };
+  adSlotIds: {
+    belowHero: string;
+    betweenResults: string;
+    aboveFooter: string;
+  };
+  announcementText: string;
+  announcementLink: string;
+  telegramLink: string;
+  instagramLink: string;
+}
+
+export interface UserRequest {
+  id: string;
+  type: 'request' | 'broken_link';
+  title: string;
+  details: string;
+  itemId?: string;
+  status: 'pending' | 'resolved';
+  createdAt?: any;
+}
