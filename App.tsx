@@ -9,7 +9,9 @@ import { Login } from './components/Login';
 import { AdminDashboard } from './components/AdminDashboard';
 import { DetailModal } from './components/DetailModal';
 import { MovieRecommender } from './components/MovieRecommender';
-import { ContentType, SearchResult, User, UserRole, ContentItem } from './types';
+import { ContentType, Language, SearchResult, User, UserRole, ContentItem } from './types';
+import { collection, getDocs } from 'firebase/firestore';
+import { db } from './lib/firebase';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -25,13 +27,53 @@ const App: React.FC = () => {
   const [showFollowPopup, setShowFollowPopup] = useState(false);
   const [selectedItem, setSelectedItem] = useState<ContentItem | null>(null);
 
-  // Load persistent user and custom data on mount
+  // Load persistent user, custom data, and Firestore content_items on mount
   useEffect(() => {
     const storedUser = localStorage.getItem('det_user');
     if (storedUser) setUser(JSON.parse(storedUser));
 
+    let localCustom: ContentItem[] = [];
     const storedCustom = localStorage.getItem('det_custom_data');
-    if (storedCustom) setCustomDataset(JSON.parse(storedCustom));
+    if (storedCustom) {
+      try {
+        localCustom = JSON.parse(storedCustom);
+        setCustomDataset(localCustom);
+      } catch (err) {
+        console.error('Failed to parse local custom data:', err);
+      }
+    }
+
+    const fetchFirestoreContent = async () => {
+      try {
+        const snap = await getDocs(collection(db, 'content_items'));
+        const firestoreItems: ContentItem[] = snap.docs.map((doc) => {
+          const data = doc.data();
+          return {
+            id: doc.id,
+            type: (data.type as ContentType) || ContentType.MOVIE,
+            title: data.title || '',
+            season: data.season || undefined,
+            description: data.description || '',
+            language: (data.language as Language) || Language.TAMIL,
+            keywords: Array.isArray(data.keywords) ? data.keywords : [],
+            telegram_link: data.telegram_link || '',
+            image: data.image || undefined,
+            imdbRating: data.imdbRating || undefined,
+          };
+        });
+
+        setCustomDataset((prev) => {
+          const merged = new Map<string, ContentItem>();
+          for (const item of prev) merged.set(item.id, item);
+          for (const item of firestoreItems) merged.set(item.id, item);
+          return Array.from(merged.values());
+        });
+      } catch (err) {
+        console.error('Failed to load Firestore content_items:', err);
+      }
+    };
+
+    fetchFirestoreContent();
 
     const timer = setTimeout(() => {
       setShowFollowPopup(true);
@@ -54,9 +96,12 @@ const App: React.FC = () => {
   };
 
   const handleAddItem = (item: ContentItem) => {
-    const updated = [...customDataset, item];
-    setCustomDataset(updated);
-    localStorage.setItem('det_custom_data', JSON.stringify(updated));
+    setCustomDataset((prev) => {
+      if (prev.some((existing) => existing.id === item.id)) return prev;
+      const updated = [item, ...prev];
+      localStorage.setItem('det_custom_data', JSON.stringify(updated));
+      return updated;
+    });
   };
 
   const handleSearch = (results: SearchResult, query: string) => {

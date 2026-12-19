@@ -1,6 +1,6 @@
 import { GoogleGenAI, Type, Chat } from "@google/genai";
 import { dataset } from "../data/dataset";
-import { SearchResult, ContentType, MatchType } from "../types";
+import { SearchResult, ContentType, ContentItem } from "../types";
 import { getCachedSearch, saveCachedSearch } from "../lib/searchCache";
 
 /* =======================
@@ -83,9 +83,42 @@ function getFuzzyScore(query: string, target: string): number {
 ======================= */
 
 export class SearchService {
+  static getSuggestions(query: string, extraItems: ContentItem[] = []): string[] {
+    const q = query.toLowerCase().trim();
+    if (q.length < 2) return [];
+
+    const allItems = [...dataset, ...extraItems];
+    const seen = new Set<string>();
+    const suggestions: string[] = [];
+
+    for (const item of allItems) {
+      if (item.title.toLowerCase().includes(q) && !seen.has(item.title)) {
+        seen.add(item.title);
+        suggestions.push(item.title);
+      }
+      if (suggestions.length >= 6) break;
+    }
+
+    if (suggestions.length < 6) {
+      for (const item of allItems) {
+        for (const kw of item.keywords || []) {
+          if (kw.toLowerCase().includes(q) && !seen.has(kw)) {
+            seen.add(kw);
+            suggestions.push(kw);
+            if (suggestions.length >= 6) break;
+          }
+        }
+        if (suggestions.length >= 6) break;
+      }
+    }
+
+    return suggestions;
+  }
+
   static async fuzzySearch(
     query: string,
-    contentType?: ContentType | "All"
+    contentType?: ContentType | "All",
+    extraItems: ContentItem[] = []
   ): Promise<SearchResult> {
     if (!query.trim()) return buildResult([]);
 
@@ -105,10 +138,15 @@ export class SearchService {
 
     /* ---------- 3️⃣ LOCAL SEARCH ---------- */
 
+    const mergedMap = new Map<string, ContentItem>();
+    for (const item of dataset) mergedMap.set(item.id, item);
+    for (const item of extraItems) mergedMap.set(item.id, item);
+    const allItems = Array.from(mergedMap.values());
+
     const filteredDataset =
       contentType && contentType !== "All"
-        ? dataset.filter(d => d.type === contentType)
-        : dataset;
+        ? allItems.filter(d => d.type === contentType)
+        : allItems;
 
     const localMatches = filteredDataset
       .map(item => ({
@@ -225,7 +263,7 @@ Return JSON ONLY:
       results = [];
     }
 
-    const matches = dataset.filter(d =>
+    const matches = allItems.filter(d =>
       results.some((r: any) => r.itemId === d.id)
     );
 

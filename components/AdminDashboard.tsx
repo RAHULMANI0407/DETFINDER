@@ -5,9 +5,13 @@ import { db } from "../lib/firebase";
 
 interface AdminDashboardProps {
   onClose: () => void;
+  onAddItem?: (item: ContentItem) => void;
 }
 
-export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
+const inputClass =
+  "w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 transition-colors";
+
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose, onAddItem }) => {
   const [formData, setFormData] = useState<Partial<ContentItem>>({
     type: ContentType.MOVIE,
     language: Language.TAMIL,
@@ -21,21 +25,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
     setLoading(true);
 
     try {
-      await addDoc(collection(db, "content_items"), {
-        ...formData,
-        keywords: keywordInput
-          .split(",")
-          .map(k => k.trim())
-          .filter(Boolean),
+      const keywords = keywordInput
+        .split(",")
+        .map(k => k.trim())
+        .filter(Boolean);
+
+      const itemPayload = {
+        title: formData.title?.trim() || "",
+        type: formData.type || ContentType.MOVIE,
+        language: formData.language || Language.TAMIL,
+        telegram_link: formData.telegram_link?.trim() || "",
+        image: formData.image?.trim() || "",
+        imdbRating: formData.imdbRating?.trim() || "",
+        description: formData.description?.trim() || "",
+        keywords,
+      };
+
+      const docRef = await addDoc(collection(db, "content_items"), {
+        ...itemPayload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
+      });
+
+      onAddItem?.({
+        id: docRef.id,
+        ...itemPayload,
       });
 
       alert("✅ Content added successfully");
       onClose();
     } catch (err) {
-      alert("❌ Failed to add content");
-      console.error(err);
+      alert("❌ Failed to add content. Check Firestore rules or console for details.");
+      console.error("AdminDashboard addDoc error:", err);
     } finally {
       setLoading(false);
     }
@@ -60,31 +81,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
           <input
             required
             placeholder="Title"
-            className="md:col-span-2 input"
+            className={`md:col-span-2 ${inputClass}`}
             onChange={e => setFormData({ ...formData, title: e.target.value })}
           />
 
           {/* TYPE */}
           <select
-            className="input"
+            value={formData.type}
+            className={inputClass}
             onChange={e =>
               setFormData({ ...formData, type: e.target.value as ContentType })
             }
           >
             {Object.values(ContentType).map(t => (
-              <option key={t}>{t}</option>
+              <option key={t} value={t}>{t}</option>
             ))}
           </select>
 
           {/* LANGUAGE */}
           <select
-            className="input"
+            value={formData.language}
+            className={inputClass}
             onChange={e =>
               setFormData({ ...formData, language: e.target.value as Language })
             }
           >
             {Object.values(Language).map(l => (
-              <option key={l}>{l}</option>
+              <option key={l} value={l}>{l}</option>
             ))}
           </select>
 
@@ -92,7 +115,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
           <input
             required
             placeholder="Telegram Link"
-            className="input"
+            className={inputClass}
             onChange={e =>
               setFormData({ ...formData, telegram_link: e.target.value })
             }
@@ -101,7 +124,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
           {/* IMAGE */}
           <input
             placeholder="Image URL"
-            className="input"
+            className={inputClass}
             onChange={e =>
               setFormData({ ...formData, image: e.target.value })
             }
@@ -111,7 +134,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
           <input
             required
             placeholder="Keywords (comma separated)"
-            className="input"
+            className={inputClass}
             value={keywordInput}
             onChange={e => setKeywordInput(e.target.value)}
           />
@@ -119,7 +142,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
           {/* IMDB */}
           <input
             placeholder="IMDB Rating"
-            className="input"
+            className={inputClass}
             onChange={e =>
               setFormData({ ...formData, imdbRating: e.target.value })
             }
@@ -130,7 +153,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
             required
             rows={3}
             placeholder="Description"
-            className="md:col-span-2 input resize-none"
+            className={`md:col-span-2 ${inputClass} resize-none`}
             onChange={e =>
               setFormData({ ...formData, description: e.target.value })
             }

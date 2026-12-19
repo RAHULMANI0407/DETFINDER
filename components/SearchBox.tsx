@@ -45,8 +45,8 @@ export const SearchBox: React.FC<SearchBoxProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // ✅ Normalize query for consistent cache key
-  const normalizeQuery = (q: string) => q.trim().toLowerCase();
+  // ✅ Normalize query for consistent cache key (scoped by category)
+  const normalizeQuery = (q: string) => `${q.trim().toLowerCase()}__${activeCategory}`;
 
   // ✅ Save search + result to Firebase cache
   const saveSearchToFirebase = async (searchQuery: string, results: any) => {
@@ -97,8 +97,8 @@ export const SearchBox: React.FC<SearchBoxProps> = ({
     setQuery(val);
 
     if (val.length >= 2) {
-      // Suggestions from your SearchService (existing behavior)
-      setSuggestions(SearchService.getSuggestions(val));
+      // Suggestions from your SearchService (includes Firestore/custom items)
+      setSuggestions(SearchService.getSuggestions(val, customDataset));
       setShowSuggestions(true);
     } else {
       setSuggestions([]);
@@ -130,7 +130,8 @@ export const SearchBox: React.FC<SearchBoxProps> = ({
       // ✅ 3) Not cached → call Gemini/fuzzySearch
       const results = await SearchService.fuzzySearch(
         targetQuery,
-        activeCategory as ContentType | "All"
+        activeCategory as ContentType | "All",
+        customDataset
       );
 
       onSearch(results, targetQuery);
