@@ -1,5 +1,6 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom';
 import { dataset as initialDataset } from './data/dataset';
 import { SearchBox } from './components/SearchBox';
 import { ResultCard } from './components/ResultCard';
@@ -12,6 +13,8 @@ import { MovieRecommender } from './components/MovieRecommender';
 import { AdSlot } from './components/AdSlot';
 import { RequestModal } from './components/RequestModal';
 import { AnnouncementDisplay } from './components/AnnouncementDisplay';
+import { LandingPageView } from './components/LandingPageView';
+import { useSeoMeta } from './seo/useSeoMeta';
 import { ContentType, Language, SearchResult, SiteSettings, User, UserRole, ContentItem } from './types';
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
@@ -35,6 +38,14 @@ const DEFAULT_SITE_SETTINGS: SiteSettings = {
 };
 
 const App: React.FC = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  useSeoMeta(location.pathname);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [location.pathname]);
+
   const [user, setUser] = useState<User | null>(null);
   const [showLogin, setShowLogin] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
@@ -270,6 +281,9 @@ const App: React.FC = () => {
   }, [allFilteredResults, searchResults]);
 
   const resetSearch = () => {
+    if (location.pathname !== '/') {
+      navigate('/');
+    }
     setIsTransitioning(true);
     setTimeout(() => {
       setSearchResults(null);
@@ -281,7 +295,10 @@ const App: React.FC = () => {
   };
 
   const handleNavClick = (type: ContentType | 'All') => {
-    if (activeCategory === type && !searchResults) {
+    if (location.pathname !== '/') {
+      navigate('/');
+    }
+    if (location.pathname === '/' && activeCategory === type && !searchResults) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
     }
@@ -501,6 +518,67 @@ const App: React.FC = () => {
           followPopupClosed={hasClosedFollowPopup}
         />
 
+        <Routes>
+          <Route
+            path="/doraemon-episode-finder"
+            element={
+              <LandingPageView
+                pageType="episode-finder"
+                combinedDataset={combinedDataset}
+                customDataset={customDataset}
+                onSelectItem={setSelectedItem}
+                onReportBroken={(item) =>
+                  setRequestModal({ isOpen: true, type: 'broken_link', title: item.title, itemId: item.id })
+                }
+              />
+            }
+          />
+          <Route
+            path="/doraemon-tamil-movies"
+            element={
+              <LandingPageView
+                pageType="tamil-movies"
+                combinedDataset={combinedDataset}
+                customDataset={customDataset}
+                onSelectItem={setSelectedItem}
+                onReportBroken={(item) =>
+                  setRequestModal({ isOpen: true, type: 'broken_link', title: item.title, itemId: item.id })
+                }
+              />
+            }
+          />
+          <Route
+            path="/find-doraemon-episodes-by-story"
+            element={
+              <LandingPageView
+                pageType="story-finder"
+                combinedDataset={combinedDataset}
+                customDataset={customDataset}
+                onSelectItem={setSelectedItem}
+                onReportBroken={(item) =>
+                  setRequestModal({ isOpen: true, type: 'broken_link', title: item.title, itemId: item.id })
+                }
+              />
+            }
+          />
+          <Route
+            path="/doraemon-tamil"
+            element={
+              <LandingPageView
+                pageType="doraemon-tamil"
+                combinedDataset={combinedDataset}
+                customDataset={customDataset}
+                onSelectItem={setSelectedItem}
+                onReportBroken={(item) =>
+                  setRequestModal({ isOpen: true, type: 'broken_link', title: item.title, itemId: item.id })
+                }
+              />
+            }
+          />
+          <Route
+            path="*"
+            element={
+              <>
         {/* Movie Recommender Section - ONLY Show when not showing a search list */}
         {!isShowingList && (
            <MovieRecommender onViewDetails={setSelectedItem} onFindScenes={handlePreFillSearch} />
@@ -609,6 +687,37 @@ const App: React.FC = () => {
 
         <AdSlot enabled={siteSettings.adSlots.aboveFooter} slotId={siteSettings.adSlotIds.aboveFooter} />
 
+        {/* Explore Specialized Finders (Internal Links) */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 mb-10">
+          <div className="bg-white border border-blue-100 rounded-3xl p-6 sm:p-8 shadow-sm">
+            <h2 className="text-base sm:text-lg font-black text-slate-900 mb-4">
+              Explore Doraemon Finders &amp; Tamil Guides
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <Link to="/doraemon-episode-finder" className="p-4 rounded-2xl bg-blue-50/50 border border-blue-100 hover:border-blue-400 hover:bg-blue-50 transition-all">
+                <div className="font-bold text-sm text-blue-700 mb-1">Doraemon Episode Finder</div>
+                <p className="text-xs text-slate-600">Search Tamil-dubbed episodes by season, gadget, or storyline.</p>
+              </Link>
+              <Link to="/doraemon-tamil-movies" className="p-4 rounded-2xl bg-blue-50/50 border border-blue-100 hover:border-blue-400 hover:bg-blue-50 transition-all">
+                <div className="font-bold text-sm text-blue-700 mb-1">Doraemon Tamil Movies</div>
+                <p className="text-xs text-slate-600">Browse classic and modern Doraemon feature films in Tamil.</p>
+              </Link>
+              <Link to="/find-doraemon-episodes-by-story" className="p-4 rounded-2xl bg-blue-50/50 border border-blue-100 hover:border-blue-400 hover:bg-blue-50 transition-all">
+                <div className="font-bold text-sm text-blue-700 mb-1">Find Episodes by Story or Scene</div>
+                <p className="text-xs text-slate-600">Describe any memorable scene or gadget to find the match.</p>
+              </Link>
+              <Link to="/doraemon-tamil" className="p-4 rounded-2xl bg-blue-50/50 border border-blue-100 hover:border-blue-400 hover:bg-blue-50 transition-all">
+                <div className="font-bold text-sm text-blue-700 mb-1">Doraemon Tamil Hub</div>
+                <p className="text-xs text-slate-600">Central archive for Doraemon Ever Tamil episodes and specials.</p>
+              </Link>
+            </div>
+          </div>
+        </section>
+              </>
+            }
+          />
+        </Routes>
+
         {/* Official Disclaimer Section */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 mb-12">
           <div className="bg-blue-50/50 border border-blue-100 rounded-[2rem] p-8 sm:p-10 relative overflow-hidden">
@@ -649,11 +758,11 @@ const App: React.FC = () => {
             </div>
             
             <div className="flex flex-col gap-4">
-              <h4 className="text-xs font-black uppercase tracking-[0.3em] text-blue-400 mb-2">Navigation</h4>
-              <button onClick={() => handleNavClick('All')} className="text-slate-400 hover:text-white transition-colors text-sm font-bold">Movie Finder</button>
-              <button onClick={() => handleNavClick(ContentType.MOVIE)} className="text-slate-400 hover:text-white transition-colors text-sm font-bold">Movies</button>
-              <button onClick={() => handleNavClick(ContentType.EPISODE)} className="text-slate-400 hover:text-white transition-colors text-sm font-bold">Episodes</button>
-              <button onClick={scrollToSearch} className="text-blue-400 hover:text-blue-300 transition-colors text-sm font-black italic">AI Finder</button>
+              <h4 className="text-xs font-black uppercase tracking-[0.3em] text-blue-400 mb-2">SEO Guides &amp; Finders</h4>
+              <Link to="/doraemon-episode-finder" className="text-slate-400 hover:text-white transition-colors text-sm font-bold">Doraemon Episode Finder</Link>
+              <Link to="/doraemon-tamil-movies" className="text-slate-400 hover:text-white transition-colors text-sm font-bold">Doraemon Tamil Movies</Link>
+              <Link to="/find-doraemon-episodes-by-story" className="text-slate-400 hover:text-white transition-colors text-sm font-bold">Find by Story or Scene</Link>
+              <Link to="/doraemon-tamil" className="text-slate-400 hover:text-white transition-colors text-sm font-bold">Doraemon Tamil Hub</Link>
               <button
                 onClick={() => setRequestModal({ isOpen: true, type: 'request', title: '' })}
                 className="text-slate-400 hover:text-white transition-colors text-sm font-bold"
