@@ -49,7 +49,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({ item, onClose }) => {
         <div className="relative h-64 sm:h-72 bg-slate-100 shrink-0">
           <img 
             src={item.image || `https://picsum.photos/seed/${item.id}/600/400`} 
-            alt={item.title}
+            alt={`${item.title} - Doraemon ${item.type} in ${item.language}`}
             className="w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>

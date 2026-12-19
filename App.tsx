@@ -203,15 +203,15 @@ const App: React.FC = () => {
            <div className="w-9 h-9 rounded-xl overflow-hidden shadow-lg group-hover:scale-110 transition-transform">
   <img
     src="https://res.cloudinary.com/duj55eee1/image/upload/v1766580092/Gemini_Generated_Image_ppcs3vppcs3vppcs_yfsav1.png"
-    alt="DET Finder Logo"
+    alt="DET Finder - Doraemon Episode and Movie Finder in Tamil logo"
     className="w-full h-full object-cover"
   />
 </div>
 
             <div className="flex flex-col -gap-1">
-              <h1 className="text-lg font-black text-blue-700 tracking-tighter uppercase leading-none">
+              <span className="text-lg font-black text-blue-700 tracking-tighter uppercase leading-none">
                 DET<span className="text-slate-800">FINDER</span>
-              </h1>
+              </span>
               <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Powered by DET</span>
             </div>
           </div>
@@ -337,9 +337,9 @@ const App: React.FC = () => {
           <div className="max-w-4xl mx-auto text-center px-4">
             {!isShowingList && (
               <div className="animate-in fade-in slide-in-from-top-4 duration-1000">
-                <div className="inline-block px-4 py-1.5 mb-6 rounded-full bg-blue-100 text-blue-700 text-[10px] font-black uppercase tracking-widest shadow-sm">Powered by DET</div>
-                <h2 className="text-4xl sm:text-6xl font-extrabold text-slate-900 mb-6 leading-tight tracking-tight">Find Your Favorite <br /> <span className="text-blue-600">Doraemon</span> Moment.</h2>
-                <p className="text-base sm:text-lg text-slate-500 mb-10 max-w-xl mx-auto leading-relaxed">Search episodes, movies, and specials in Tamil. <br className="hidden sm:block" /> Describe the story and our AI finds the link.</p>
+                <div className="inline-block px-4 py-1.5 mb-6 rounded-full bg-blue-100 text-blue-700 text-[10px] font-black uppercase tracking-widest shadow-sm">DET Finder • Doraemon Ever Tamil</div>
+                <h1 className="text-4xl sm:text-6xl font-extrabold text-slate-900 mb-6 leading-tight tracking-tight">Doraemon Episode &amp; <br /> <span className="text-blue-600">Movie Finder</span> in Tamil.</h1>
+                <p className="text-base sm:text-lg text-slate-500 mb-10 max-w-xl mx-auto leading-relaxed">Use DET Finder to find Doraemon episodes in Tamil, Doraemon Tamil movies, and specials. <br className="hidden sm:block" /> Describe any story or scene and our AI finds it instantly.</p>
               </div>
             )}
             
@@ -432,7 +432,7 @@ const App: React.FC = () => {
                 <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white text-xs">
                   <i className="fa-solid fa-circle-info"></i>
                 </div>
-                <h3 className="text-sm font-black text-blue-900 uppercase tracking-[0.2em]">Legal Disclaimer</h3>
+                <h2 className="text-sm font-black text-blue-900 uppercase tracking-[0.2em]">Legal Disclaimer</h2>
               </div>
               <div className="space-y-4 max-w-4xl">
                 <p className="text-slate-600 text-xs sm:text-sm leading-relaxed font-medium">
@@ -453,9 +453,9 @@ const App: React.FC = () => {
             <div>
               <div className="flex items-center justify-center sm:justify-start gap-2 mb-6">
                 <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white text-lg shadow-lg"><i className="fa-solid fa-robot"></i></div>
-                <h1 className="text-xl font-black tracking-tighter uppercase">DET<span className="text-white/70">FINDER</span></h1>
+                <span className="text-xl font-black tracking-tighter uppercase">DET<span className="text-white/70">FINDER</span></span>
               </div>
-              <p className="text-slate-400 text-sm leading-relaxed mb-6">Your future pocket assistant for everything Doraemon. Find your favorite moments, movies, and episodes in Tamil instantly.</p>
+              <p className="text-slate-400 text-sm leading-relaxed mb-6">Your DET Finder pocket assistant for Doraemon Tamil. Find Doraemon episodes in Tamil, Doraemon Tamil movies, and specials instantly.</p>
             </div>
             
             <div className="flex flex-col gap-4">

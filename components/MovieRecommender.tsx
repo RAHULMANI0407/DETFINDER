@@ -443,7 +443,7 @@ export const MovieRecommender: React.FC<MovieRecommenderProps> = ({ onViewDetail
                         New Feature
                     </div>
                     <h2 className="text-xl sm:text-2xl font-black text-slate-900 mb-2 leading-tight">
-                        Which Doraemon Movie Should You Watch?
+                        Which Doraemon Tamil Movie Should You Watch?
                     </h2>
                     <p className="text-slate-500 text-sm font-medium">
                         Answer 5 quick questions and let our AI pick your perfect movie!
@@ -490,7 +490,7 @@ export const MovieRecommender: React.FC<MovieRecommenderProps> = ({ onViewDetail
                 <div className="relative z-10 flex flex-col md:flex-row gap-8 items-center">
                     <div className="w-full md:w-1/3 shrink-0">
                          <div className="relative aspect-video md:aspect-[2/3] rounded-2xl overflow-hidden shadow-2xl rotate-1 hover:rotate-0 transition-transform duration-500 bg-slate-200">
-                            <img src={result.image} alt={result.title} className="w-full h-full object-cover" />
+                            <img src={result.image} alt={`${result.title} - Recommended Doraemon Tamil Movie`} className="w-full h-full object-cover" />
                             <div className="absolute top-2 left-2 bg-yellow-400 text-black text-[10px] font-black px-2 py-1 rounded-lg shadow-sm uppercase tracking-wide">
                                 {recommendationDatabase.find(r => r.id === result.id)?.year} • Top Pick
                             </div>

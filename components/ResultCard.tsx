@@ -64,7 +64,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({ item, searchReasoning, m
       <div className="relative h-44 overflow-hidden bg-blue-50">
         <img 
           src={item.image || `https://picsum.photos/seed/${item.id}/400/225`} 
-          alt={item.title}
+          alt={`${item.title} - ${item.type} (${item.language}) on DET Finder`}
           className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 opacity-90 group-hover:opacity-100"
           onError={(e) => {
             (e.target as HTMLImageElement).src = 'https://via.placeholder.com/400x225?text=Doraemon+Finder';
