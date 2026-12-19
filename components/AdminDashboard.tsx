@@ -453,13 +453,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  // Push Announcement handler
+  // Push Announcement handler (always enables and pushes live)
   const handlePushAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!announcementForm.message.trim()) {
+      alert("Please enter an announcement message.");
+      return;
+    }
     setPushingAnnouncement(true);
     try {
       const nextAnnouncement: AnnouncementConfig = {
         ...announcementForm,
+        enabled: true,
         title: announcementForm.title.trim(),
         message: announcementForm.message.trim(),
         buttonText: announcementForm.buttonText.trim() || "Check Now",
@@ -474,14 +479,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setSettingsForm(updatedSettings);
       setAnnouncementForm(nextAnnouncement);
       onUpdateSettings(updatedSettings);
-      alert(
-        nextAnnouncement.enabled
-          ? "✅ Announcement pushed live!"
-          : "✅ Announcement disabled and saved."
-      );
+      alert("✅ Announcement pushed live!");
     } catch (err) {
       console.error("Failed to push announcement:", err);
       alert("❌ Failed to push announcement.");
+    } finally {
+      setPushingAnnouncement(false);
+    }
+  };
+
+  const handleDisableAnnouncement = async () => {
+    setPushingAnnouncement(true);
+    try {
+      const nextAnnouncement: AnnouncementConfig = {
+        ...announcementForm,
+        enabled: false,
+        updatedAt: new Date().toISOString(),
+      };
+      const updatedSettings: SiteSettings = {
+        ...settingsForm,
+        announcement: nextAnnouncement,
+      };
+      await setDoc(doc(db, "site_settings", "main"), updatedSettings, { merge: true });
+      setSettingsForm(updatedSettings);
+      setAnnouncementForm(nextAnnouncement);
+      onUpdateSettings(updatedSettings);
+      alert("✅ Announcement turned off.");
+    } catch (err) {
+      console.error("Failed to disable announcement:", err);
+      alert("❌ Failed to turn off announcement.");
     } finally {
       setPushingAnnouncement(false);
     }
@@ -996,22 +1022,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     Create an announcement and choose exactly when and where visitors see it.
                   </p>
                 </div>
-                <label className="inline-flex items-center gap-2.5 px-4 py-2 rounded-xl bg-slate-100 cursor-pointer self-start">
-                  <input
-                    type="checkbox"
-                    checked={announcementForm.enabled}
-                    onChange={(e) =>
-                      setAnnouncementForm({
-                        ...announcementForm,
-                        enabled: e.target.checked,
-                      })
-                    }
-                    className="w-4 h-4 accent-blue-600"
-                  />
-                  <span className="text-xs font-black uppercase text-slate-800">
-                    {announcementForm.enabled ? "Active" : "Disabled"}
-                  </span>
-                </label>
+                <span
+                  className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] font-black uppercase self-start ${
+                    announcementForm.enabled
+                      ? "bg-green-100 text-green-700"
+                      : "bg-slate-100 text-slate-500"
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      announcementForm.enabled ? "bg-green-500 animate-pulse" : "bg-slate-400"
+                    }`}
+                  ></span>
+                  {announcementForm.enabled ? "Live" : "Inactive"}
+                </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1035,7 +1059,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     Message
                   </label>
                   <textarea
-                    required={announcementForm.enabled}
+                    required
                     rows={3}
                     placeholder="Write your announcement message..."
                     value={announcementForm.message}
@@ -1157,14 +1181,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={pushingAnnouncement}
-                className="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white px-6 py-3.5 rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-2"
-              >
-                <i className="fa-solid fa-paper-plane"></i>
-                {pushingAnnouncement ? "Pushing..." : "Push Announcement Live"}
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={pushingAnnouncement}
+                  className="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white px-6 py-3.5 rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-2"
+                >
+                  <i className="fa-solid fa-paper-plane"></i>
+                  {pushingAnnouncement ? "Pushing..." : "Push Announcement Live"}
+                </button>
+                {announcementForm.enabled && (
+                  <button
+                    type="button"
+                    disabled={pushingAnnouncement}
+                    onClick={handleDisableAnnouncement}
+                    className="bg-red-50 hover:bg-red-100 text-red-600 px-5 py-3.5 rounded-xl font-black text-xs uppercase tracking-wider"
+                  >
+                    Turn Off
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
