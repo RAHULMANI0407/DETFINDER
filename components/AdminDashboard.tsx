@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useMemo } from "react";
 import {
+  AnnouncementConfig,
+  AnnouncementPlacement,
+  AnnouncementTiming,
   ContentItem,
   ContentType,
   Language,
@@ -32,7 +35,18 @@ interface AdminDashboardProps {
   onUpdateSettings: (settings: SiteSettings) => void;
 }
 
-type AdminTab = "content" | "bulk" | "insights" | "requests" | "settings";
+type AdminTab = "content" | "bulk" | "insights" | "requests" | "announcement" | "settings";
+
+const defaultAnnouncement = (): AnnouncementConfig => ({
+  enabled: false,
+  title: "",
+  message: "",
+  buttonText: "Check Now",
+  link: "",
+  placement: "popup",
+  timing: "after_instagram",
+  updatedAt: "",
+});
 
 interface CachedQueryStat {
   query: string;
@@ -115,8 +129,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [settingsForm, setSettingsForm] = useState<SiteSettings>(siteSettings);
   const [savingSettings, setSavingSettings] = useState(false);
 
+  // Announcement state
+  const [announcementForm, setAnnouncementForm] = useState<AnnouncementConfig>(
+    siteSettings.announcement || defaultAnnouncement()
+  );
+  const [pushingAnnouncement, setPushingAnnouncement] = useState(false);
+
   useEffect(() => {
     setSettingsForm(siteSettings);
+    if (siteSettings.announcement) {
+      setAnnouncementForm(siteSettings.announcement);
+    }
   }, [siteSettings]);
 
   const filteredItems = useMemo(() => {
@@ -430,11 +453,46 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  // Push Announcement handler
+  const handlePushAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPushingAnnouncement(true);
+    try {
+      const nextAnnouncement: AnnouncementConfig = {
+        ...announcementForm,
+        title: announcementForm.title.trim(),
+        message: announcementForm.message.trim(),
+        buttonText: announcementForm.buttonText.trim() || "Check Now",
+        link: announcementForm.link.trim(),
+        updatedAt: new Date().toISOString(),
+      };
+      const updatedSettings: SiteSettings = {
+        ...settingsForm,
+        announcement: nextAnnouncement,
+      };
+      await setDoc(doc(db, "site_settings", "main"), updatedSettings, { merge: true });
+      setSettingsForm(updatedSettings);
+      setAnnouncementForm(nextAnnouncement);
+      onUpdateSettings(updatedSettings);
+      alert(
+        nextAnnouncement.enabled
+          ? "✅ Announcement pushed live!"
+          : "✅ Announcement disabled and saved."
+      );
+    } catch (err) {
+      console.error("Failed to push announcement:", err);
+      alert("❌ Failed to push announcement.");
+    } finally {
+      setPushingAnnouncement(false);
+    }
+  };
+
   const tabs: { id: AdminTab; label: string; icon: string }[] = [
     { id: "content", label: "Content", icon: "fa-film" },
     { id: "bulk", label: "Bulk Import", icon: "fa-file-import" },
     { id: "insights", label: "Search & Cache", icon: "fa-chart-line" },
     { id: "requests", label: "Requests", icon: "fa-inbox" },
+    { id: "announcement", label: "Announcements", icon: "fa-bullhorn" },
     { id: "settings", label: "AdSense & Site", icon: "fa-sliders" },
   ];
 
@@ -923,7 +981,194 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           )}
 
-          {/* TAB 5: ADSENSE & SITE SETTINGS */}
+          {/* TAB 5: ANNOUNCEMENTS */}
+          {activeTab === "announcement" && (
+            <form
+              onSubmit={handlePushAnnouncement}
+              className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <h3 className="font-black text-slate-900 text-sm uppercase">
+                    Push Announcement
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Create an announcement and choose exactly when and where visitors see it.
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-2.5 px-4 py-2 rounded-xl bg-slate-100 cursor-pointer self-start">
+                  <input
+                    type="checkbox"
+                    checked={announcementForm.enabled}
+                    onChange={(e) =>
+                      setAnnouncementForm({
+                        ...announcementForm,
+                        enabled: e.target.checked,
+                      })
+                    }
+                    className="w-4 h-4 accent-blue-600"
+                  />
+                  <span className="text-xs font-black uppercase text-slate-800">
+                    {announcementForm.enabled ? "Active" : "Disabled"}
+                  </span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">
+                    Announcement Title
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. New Doraemon Movie Added!"
+                    value={announcementForm.title}
+                    onChange={(e) =>
+                      setAnnouncementForm({ ...announcementForm, title: e.target.value })
+                    }
+                    className={inputClass}
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">
+                    Message
+                  </label>
+                  <textarea
+                    required={announcementForm.enabled}
+                    rows={3}
+                    placeholder="Write your announcement message..."
+                    value={announcementForm.message}
+                    onChange={(e) =>
+                      setAnnouncementForm({ ...announcementForm, message: e.target.value })
+                    }
+                    className={`${inputClass} resize-none`}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">
+                    Button Text (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Watch Now"
+                    value={announcementForm.buttonText}
+                    onChange={(e) =>
+                      setAnnouncementForm({
+                        ...announcementForm,
+                        buttonText: e.target.value,
+                      })
+                    }
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">
+                    Link URL (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="https://t.me/..."
+                    value={announcementForm.link}
+                    onChange={(e) =>
+                      setAnnouncementForm({ ...announcementForm, link: e.target.value })
+                    }
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+
+              {/* WHERE (PLACEMENT) */}
+              <div>
+                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
+                  Where should it appear?
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {(
+                    [
+                      { id: "popup", label: "Pop-up Modal", icon: "fa-window-restore" },
+                      { id: "top", label: "Top Banner", icon: "fa-arrow-up" },
+                      { id: "bottom", label: "Bottom Bar", icon: "fa-arrow-down" },
+                      { id: "side", label: "Side Card", icon: "fa-square-caret-left" },
+                    ] as { id: AnnouncementPlacement; label: string; icon: string }[]
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        setAnnouncementForm({ ...announcementForm, placement: opt.id })
+                      }
+                      className={`p-3 rounded-xl border-2 text-left transition-all flex items-center gap-2.5 ${
+                        announcementForm.placement === opt.id
+                          ? "border-blue-600 bg-blue-50 text-blue-700"
+                          : "border-slate-100 bg-slate-50 text-slate-600 hover:border-slate-200"
+                      }`}
+                    >
+                      <i className={`fa-solid ${opt.icon}`}></i>
+                      <span className="text-xs font-bold">{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* WHEN (TIMING) */}
+              <div>
+                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
+                  When should it appear?
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {(
+                    [
+                      {
+                        id: "after_instagram",
+                        label: "After Instagram Popup",
+                        desc: "Shows right after user closes Instagram popup",
+                      },
+                      {
+                        id: "immediate",
+                        label: "Immediately",
+                        desc: "Shows as soon as page loads",
+                      },
+                      {
+                        id: "delay_5s",
+                        label: "After 5 Seconds",
+                        desc: "Waits 5 seconds before appearing",
+                      },
+                    ] as { id: AnnouncementTiming; label: string; desc: string }[]
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        setAnnouncementForm({ ...announcementForm, timing: opt.id })
+                      }
+                      className={`p-3.5 rounded-xl border-2 text-left transition-all ${
+                        announcementForm.timing === opt.id
+                          ? "border-blue-600 bg-blue-50 text-blue-700"
+                          : "border-slate-100 bg-slate-50 text-slate-600 hover:border-slate-200"
+                      }`}
+                    >
+                      <div className="text-xs font-black mb-0.5">{opt.label}</div>
+                      <div className="text-[11px] opacity-75">{opt.desc}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={pushingAnnouncement}
+                className="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white px-6 py-3.5 rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-2"
+              >
+                <i className="fa-solid fa-paper-plane"></i>
+                {pushingAnnouncement ? "Pushing..." : "Push Announcement Live"}
+              </button>
+            </form>
+          )}
+
+          {/* TAB 6: ADSENSE & SITE SETTINGS */}
           {activeTab === "settings" && (
             <form
               onSubmit={handleSaveSettings}

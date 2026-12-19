@@ -11,6 +11,7 @@ import { DetailModal } from './components/DetailModal';
 import { MovieRecommender } from './components/MovieRecommender';
 import { AdSlot } from './components/AdSlot';
 import { RequestModal } from './components/RequestModal';
+import { AnnouncementDisplay } from './components/AnnouncementDisplay';
 import { ContentType, Language, SearchResult, SiteSettings, User, UserRole, ContentItem } from './types';
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
@@ -45,6 +46,7 @@ const App: React.FC = () => {
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [currentQuery, setCurrentQuery] = useState('');
   const [showFollowPopup, setShowFollowPopup] = useState(false);
+  const [hasClosedFollowPopup, setHasClosedFollowPopup] = useState(false);
   const [selectedItem, setSelectedItem] = useState<ContentItem | null>(null);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [requestModal, setRequestModal] = useState<{
@@ -320,7 +322,13 @@ const App: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc] pb-[80px] md:pb-0">
-      <FollowPopup isVisible={showFollowPopup} onClose={() => setShowFollowPopup(false)} />
+      <FollowPopup
+        isVisible={showFollowPopup}
+        onClose={() => {
+          setShowFollowPopup(false);
+          setHasClosedFollowPopup(true);
+        }}
+      />
       <AIAssistant />
       <DetailModal
         item={selectedItem}
@@ -488,6 +496,10 @@ const App: React.FC = () => {
           <i className="fa-brands fa-instagram mr-2 text-lg align-middle"></i>
           {siteSettings.announcementText}
         </a>
+        <AnnouncementDisplay
+          announcement={siteSettings.announcement}
+          followPopupClosed={hasClosedFollowPopup}
+        />
 
         {/* Movie Recommender Section - ONLY Show when not showing a search list */}
         {!isShowingList && (

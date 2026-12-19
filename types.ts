@@ -51,6 +51,20 @@ export interface SearchResult {
   status?: 'ok' | 'limit_reached';
 }
 
+export type AnnouncementPlacement = 'top' | 'bottom' | 'side' | 'popup';
+export type AnnouncementTiming = 'immediate' | 'after_instagram' | 'delay_5s';
+
+export interface AnnouncementConfig {
+  enabled: boolean;
+  title: string;
+  message: string;
+  buttonText: string;
+  link: string;
+  placement: AnnouncementPlacement;
+  timing: AnnouncementTiming;
+  updatedAt: string;
+}
+
 export interface SiteSettings {
   adSlots: {
     belowHero: boolean;
@@ -66,6 +80,7 @@ export interface SiteSettings {
   announcementLink: string;
   telegramLink: string;
   instagramLink: string;
+  announcement?: AnnouncementConfig;
 }
 
 export interface UserRequest {
