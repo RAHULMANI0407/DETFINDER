@@ -16,11 +16,19 @@ export const SEO_PAGES = {
       '@context': 'https://schema.org',
       '@graph': [
         {
+          '@type': 'Organization',
+          '@id': `${SITE_URL}/#organization`,
+          name: 'DET Finder',
+          url: `${SITE_URL}/`,
+          logo: `${SITE_URL}/favicon-192x192.png`,
+        },
+        {
           '@type': 'WebSite',
           '@id': `${SITE_URL}/#website`,
           url: `${SITE_URL}/`,
           name: 'DET Finder',
           alternateName: 'Doraemon Ever Tamil Finder',
+          publisher: { '@id': `${SITE_URL}/#organization` },
           description:
             'AI-powered Doraemon Episode Finder and Doraemon Movie Finder for Doraemon Tamil fans.',
           inLanguage: ['en', 'ta'],
