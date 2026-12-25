@@ -1,6 +1,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom';
+import { Analytics } from '@vercel/analytics/react';
 import { dataset as initialDataset } from './data/dataset';
 import { SearchBox } from './components/SearchBox';
 import { ResultCard } from './components/ResultCard';
@@ -784,6 +785,7 @@ const App: React.FC = () => {
           </div>
         </div>
       </footer>
+      <Analytics />
     </div>
   );
 };
