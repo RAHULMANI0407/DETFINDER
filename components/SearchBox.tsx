@@ -1,19 +1,8 @@
 import { SearchService } from '../services/geminiService';
-import { SearchResult, ContentType, ContentItem } from '../types';
+import { ensureEpisodeDatabaseLoaded } from '../lib/episodeIntelligence';
+import { trackSearchEvent } from '../lib/searchAnalytics';
+import { SearchResult, ContentType, ContentItem, EpisodeOverride } from '../types';
 import React, { useState, useEffect, useRef } from 'react';
-import { dataset } from '../data/dataset';
-
-// ✅ Firebase imports (cache read + write)
-import {
-  addDoc,
-  collection,
-  serverTimestamp,
-  getDocs,
-  query as fsQuery,
-  where,
-  limit,
-} from "firebase/firestore";
-import { db } from "../lib/firebase";
 
 interface SearchBoxProps {
   onSearch: (results: SearchResult, query: string) => void;
@@ -21,6 +10,7 @@ interface SearchBoxProps {
   setIsLoading: (loading: boolean) => void;
   activeCategory?: ContentType | 'All';
   customDataset?: ContentItem[];
+  episodeOverrides?: Record<string, EpisodeOverride>;
 }
 
 export const SearchBox: React.FC<SearchBoxProps> = ({
@@ -29,6 +19,7 @@ export const SearchBox: React.FC<SearchBoxProps> = ({
   setIsLoading,
   activeCategory = 'All',
   customDataset = [],
+  episodeOverrides = {},
 }) => {
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -45,60 +36,12 @@ export const SearchBox: React.FC<SearchBoxProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // ✅ Normalize query for consistent cache key (scoped by category)
-  const normalizeQuery = (q: string) => `${q.trim().toLowerCase()}__${activeCategory}`;
-
-  // ✅ Save search + result to Firebase cache
-  const saveSearchToFirebase = async (searchQuery: string, results: any) => {
-    try {
-      const queryKey = normalizeQuery(searchQuery);
-
-      await addDoc(collection(db, "search_cache"), {
-        query: searchQuery.trim(),
-        queryKey, // ✅ used for fast matching
-        createdAt: serverTimestamp(),
-        result: results, // ✅ full result object
-      });
-
-      console.log("✅ Search + Results saved to Firebase:", queryKey);
-    } catch (err) {
-      console.error("❌ Firebase save error:", err);
-    }
-  };
-
-  // ✅ Get cached result from Firebase (if exists)
-  const getCachedSearchFromFirebase = async (searchQuery: string) => {
-    try {
-      const queryKey = normalizeQuery(searchQuery);
-
-      const q = fsQuery(
-        collection(db, "search_cache"),
-        where("queryKey", "==", queryKey),
-        limit(1)
-      );
-
-      const snap = await getDocs(q);
-
-      if (!snap.empty) {
-        console.log("✅ Cache hit:", queryKey);
-        return snap.docs[0].data().result;
-      }
-
-      console.log("❌ Cache miss:", queryKey);
-      return null;
-    } catch (err) {
-      console.error("❌ Cache read error:", err);
-      return null;
-    }
-  };
-
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setQuery(val);
 
     if (val.length >= 2) {
-      // Suggestions from your SearchService (includes Firestore/custom items)
-      setSuggestions(SearchService.getSuggestions(val, customDataset));
+      setSuggestions(SearchService.getSuggestions(val, customDataset, episodeOverrides));
       setShowSuggestions(true);
     } else {
       setSuggestions([]);
@@ -106,10 +49,7 @@ export const SearchBox: React.FC<SearchBoxProps> = ({
     }
   };
 
-  // ✅ Cache-first search logic:
-  // 1) Read from Firebase cache
-  // 2) If cache miss → call SearchService
-  // 3) Save results to Firebase
+  // Unified versioned cache-first search handled inside SearchService
   const handlePerformSearch = async (searchQuery: string) => {
     const targetQuery = searchQuery.trim();
     if (!targetQuery) return;
@@ -118,33 +58,22 @@ export const SearchBox: React.FC<SearchBoxProps> = ({
     setShowSuggestions(false);
 
     try {
-      // ✅ 1) First check cache in Firebase
-      const cachedResult = await getCachedSearchFromFirebase(targetQuery);
-
-      // ✅ 2) If cached exists, use it and STOP (no API call)
-      if (cachedResult) {
-        onSearch(cachedResult, targetQuery);
-        return;
-      }
-
-      // ✅ 3) Not cached → call Gemini/fuzzySearch
       const results = await SearchService.fuzzySearch(
         targetQuery,
-        activeCategory as ContentType | "All",
-        customDataset
+        activeCategory as ContentType | 'All',
+        customDataset,
+        episodeOverrides
       );
-
       onSearch(results, targetQuery);
-
-      // ✅ 4) Save to Firebase cache for next users
-      await saveSearchToFirebase(targetQuery, results);
+      // Fire-and-forget search intelligence analytics tracking
+      void trackSearchEvent(targetQuery, activeCategory, results);
     } catch (err) {
-      console.error("Search failed:", err);
+      console.error('Search failed:', err);
     } finally {
       setIsLoading(false);
-      const resultsSection = document.getElementById("results-section");
+      const resultsSection = document.getElementById('results-section');
       if (resultsSection) {
-        resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+        resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }
   };
@@ -157,15 +86,15 @@ export const SearchBox: React.FC<SearchBoxProps> = ({
   const getPlaceholder = () => {
     switch (activeCategory) {
       case ContentType.MOVIE:
-        return "Search movies (e.g. 'Steel Troops')...";
+        return "Search movies (e.g. 'Steel Troops', 'robot invasion')...";
       case ContentType.EPISODE:
-        return "Search episodes (e.g. 'Season 14')...";
+        return "Search season/episode/gadget (e.g. 'S18 E1', 'Memory Bread')...";
       case ContentType.SPECIAL:
-        return "Search specials (e.g. 'Stand by Me')...";
+        return "Search specials (e.g. 'Stand by Me 2', 'grandma')...";
       case ContentType.SHORT_FILM:
         return "Search short films...";
       default:
-        return "Describe a scene or title...";
+        return "Search in Tamil, Hindi, English — gadget, scene or 'S18 E1'...";
     }
   };
 
@@ -175,10 +104,11 @@ export const SearchBox: React.FC<SearchBoxProps> = ({
         <input
           type="text"
           value={query}
+          onFocus={() => { void ensureEpisodeDatabaseLoaded(); }}
           onChange={handleInputChange}
           onKeyDown={(e) => e.key === 'Enter' && handlePerformSearch(query)}
           placeholder={getPlaceholder()}
-          className="w-full pr-28 pl-12 py-4 pl-12 text-base sm:text-lg bg-white border-2 border-blue-100 rounded-2xl focus:border-blue-500 focus:outline-none shadow-xl transition-all text-black"
+          className="w-full pr-28 pl-12 py-4 text-base sm:text-lg bg-white border-2 border-blue-100 rounded-2xl focus:border-blue-500 focus:outline-none shadow-xl transition-all text-black"
           autoComplete="off"
         />
         <div className="absolute left-4 top-1/2 -translate-y-1/2 text-blue-400">
@@ -241,7 +171,7 @@ export const SearchBox: React.FC<SearchBoxProps> = ({
               onClick={() => onSuggestionClick(s)}
               className="px-5 py-3 hover:bg-blue-50 cursor-pointer text-black transition-colors border-b border-gray-50 last:border-0 text-sm font-medium text-left flex items-center"
             >
-              <i className="fa-solid fa-history mr-3 text-gray-300 text-xs"></i>
+              <i className="fa-solid fa-magnifying-glass mr-3 text-blue-300 text-xs"></i>
               <span className="truncate">{s}</span>
             </div>
           ))}

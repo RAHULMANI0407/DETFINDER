@@ -1,0 +1,95 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Admin check: user must be authenticated AND either:
+    //  1) have custom claim `admin == true`, OR
+    //  2) have a document at /admins/{request.auth.uid} created in Firebase Console
+    function isAdmin() {
+      return request.auth != null && (
+        request.auth.token.admin == true ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Admin allowlist docs (manage strictly via Firebase Console / Admin SDK)
+    match /admins/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Public catalog & site settings: public read, admin-only write
+    match /content_items/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /site_settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Verified / community-approved episode mappings & Telegram links
+    // Public read so search merges live overrides; STRICTLY admin-only write!
+    match /episode_overrides/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // User feedback & correction submissions
+    // Anyone may submit a 'pending' correction or 'helpful' vote (validated schema),
+    // ONLY authenticated admins may read, approve, reject, or delete.
+    match /episode_feedback/{docId} {
+      allow create: if
+        request.resource.data.keys().hasAll(['episodeTitle', 'feedbackType', 'status']) &&
+        request.resource.data.episodeTitle is string &&
+        request.resource.data.episodeTitle.size() > 0 &&
+        request.resource.data.episodeTitle.size() <= 300 &&
+        (
+          (request.resource.data.feedbackType == 'helpful' && request.resource.data.status == 'approved') ||
+          (request.resource.data.feedbackType in ['correction', 'missing_mapping'] && request.resource.data.status == 'pending')
+        );
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Search intelligence analytics events
+    // Public create with bounded fields; ONLY authenticated admins may read/delete.
+    match /search_analytics/{docId} {
+      allow create: if
+        request.resource.data.keys().hasAll(['query', 'normalizedQuery', 'isZeroResult']) &&
+        request.resource.data.query is string &&
+        request.resource.data.query.size() > 0 &&
+        request.resource.data.query.size() <= 200 &&
+        request.resource.data.isZeroResult is bool;
+      allow read, delete: if isAdmin();
+      allow update: if false;
+    }
+
+    // Pending unmatched Telegram channel posts (written by Admin SDK / webhook)
+    match /telegram_pending_posts/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    // User content requests & broken link reports
+    match /user_requests/{docId} {
+      allow create: if
+        request.resource.data.keys().hasAll(['type', 'title', 'status']) &&
+        request.resource.data.type in ['request', 'broken_link'] &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() > 0 &&
+        request.resource.data.title.size() <= 250;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Search cache (versioned v3)
+    match /search_cache/{docId} {
+      allow read: if true;
+      allow create, update: if
+        request.resource.data.keys().hasAll(['version', 'result']) &&
+        request.resource.data.queryKey is string &&
+        request.resource.data.queryKey.size() <= 200;
+      allow delete: if isAdmin();
+    }
+  }
+}

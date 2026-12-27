@@ -5,10 +5,12 @@ import {
   AnnouncementTiming,
   ContentItem,
   ContentType,
+  EpisodeOverride,
   Language,
   SiteSettings,
   UserRequest,
 } from "../types";
+import { EpisodeIntelAdminPanel } from "./EpisodeIntelAdminPanel";
 import {
   addDoc,
   collection,
@@ -33,9 +35,11 @@ interface AdminDashboardProps {
   onBulkAddItems: (items: ContentItem[]) => void;
   siteSettings: SiteSettings;
   onUpdateSettings: (settings: SiteSettings) => void;
+  episodeOverrides?: Record<string, EpisodeOverride>;
+  onUpdateEpisodeOverrides?: (overrides: Record<string, EpisodeOverride>) => void;
 }
 
-type AdminTab = "content" | "bulk" | "insights" | "requests" | "announcement" | "settings";
+type AdminTab = "content" | "episodes" | "bulk" | "insights" | "requests" | "announcement" | "settings";
 
 const defaultAnnouncement = (): AnnouncementConfig => ({
   enabled: false,
@@ -96,6 +100,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onBulkAddItems,
   siteSettings,
   onUpdateSettings,
+  episodeOverrides = {},
+  onUpdateEpisodeOverrides,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>("content");
 
@@ -515,6 +521,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const tabs: { id: AdminTab; label: string; icon: string }[] = [
     { id: "content", label: "Content", icon: "fa-film" },
+    { id: "episodes", label: "Episode Intel", icon: "fa-brain" },
     { id: "bulk", label: "Bulk Import", icon: "fa-file-import" },
     { id: "insights", label: "Search & Cache", icon: "fa-chart-line" },
     { id: "requests", label: "Requests", icon: "fa-inbox" },
@@ -563,6 +570,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         {/* Body */}
         <div className="p-4 sm:p-6 overflow-y-auto flex-grow bg-slate-50/50">
+          {/* TAB: EPISODE INTELLIGENCE & TELEGRAM SYNC */}
+          {activeTab === "episodes" && (
+            <EpisodeIntelAdminPanel
+              liveOverrides={episodeOverrides}
+              onOverridesUpdated={(next) => onUpdateEpisodeOverrides?.(next)}
+            />
+          )}
+
           {/* TAB 1: CONTENT MANAGER */}
           {activeTab === "content" && (
             <div className="space-y-4">

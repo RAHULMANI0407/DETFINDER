@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ContentItem, ContentType, Language, SearchResult } from '../types';
+import { ContentItem, ContentType, EpisodeMatch, EpisodeOverride, Language, SearchResult } from '../types';
 import { SearchBox } from './SearchBox';
 import { ResultCard } from './ResultCard';
+import { EpisodeMatchCard } from './EpisodeMatchCard';
+import { EpisodeExplorer } from './EpisodeExplorer';
+import { searchCatalogLocally, sortSearchResultMatches } from '../lib/searchEngine';
 
 export type LandingPageType =
   | 'episode-finder'
@@ -14,8 +17,10 @@ interface LandingPageViewProps {
   pageType: LandingPageType;
   combinedDataset: ContentItem[];
   customDataset: ContentItem[];
+  episodeOverrides?: Record<string, EpisodeOverride>;
   onSelectItem: (item: ContentItem) => void;
   onReportBroken: (item: ContentItem) => void;
+  onSuggestCorrection?: (episode: EpisodeMatch, query: string) => void;
 }
 
 const INTERNAL_LINKS = [
@@ -64,8 +69,10 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
   pageType,
   combinedDataset,
   customDataset,
+  episodeOverrides = {},
   onSelectItem,
   onReportBroken,
+  onSuggestCorrection,
 }) => {
   const [searchResults, setSearchResults] = useState<SearchResult | null>(null);
   const [currentQuery, setCurrentQuery] = useState('');
@@ -85,20 +92,8 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
   };
 
   const handleExamplePrompt = (prompt: string) => {
-    const terms = prompt
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((w) => w.length > 3);
-    const matches = combinedDataset.filter((item) => {
-      const haystack =
-        `${item.title} ${item.description} ${item.keywords.join(' ')}`.toLowerCase();
-      return terms.some((t) => haystack.includes(t));
-    });
-    setSearchResults({
-      matches: matches.slice(0, 12),
-      matchTypeMap: {},
-      relevanceScoreMap: {},
-    });
+    const result = searchCatalogLocally(prompt, combinedDataset, activeCategory, episodeOverrides);
+    setSearchResults(result);
     setCurrentQuery(prompt);
   };
 
@@ -127,7 +122,16 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
     };
   }, [combinedDataset]);
 
-  const displayedItems = searchResults ? searchResults.matches : catalogItems.slice(0, 12);
+  const displayedItems = useMemo(() => {
+    if (searchResults) {
+      let sorted = sortSearchResultMatches(searchResults);
+      if (onlyTamil) {
+        sorted = sorted.filter((i) => i.language === Language.TAMIL);
+      }
+      return sorted;
+    }
+    return catalogItems.slice(0, 12);
+  }, [searchResults, catalogItems, onlyTamil]);
 
   const pageCopy = {
     'episode-finder': {
@@ -245,6 +249,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             setIsLoading={setIsLoading}
             activeCategory={activeCategory}
             customDataset={customDataset}
+            episodeOverrides={episodeOverrides}
           />
         </div>
 
@@ -326,18 +331,33 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
           </div>
         </div>
 
+        {searchResults?.episodeMatches && searchResults.episodeMatches.length > 0 && (
+          <EpisodeMatchCard
+            episodes={searchResults.episodeMatches}
+            catalogItems={combinedDataset}
+            query={currentQuery}
+            onOpenCatalogItem={onSelectItem}
+            onSuggestCorrection={
+              onSuggestCorrection
+                ? (ep) => onSuggestCorrection(ep, currentQuery)
+                : undefined
+            }
+          />
+        )}
+
         {displayedItems.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {displayedItems.map((item) => (
               <ResultCard
                 key={item.id}
                 item={item}
+                searchReasoning={searchResults?.reasoningMap?.[item.id]}
+                matchType={searchResults?.matchTypeMap?.[item.id]}
                 onClick={() => onSelectItem(item)}
-                onReportBroken={onReportBroken}
               />
             ))}
           </div>
-        ) : (
+        ) : !(searchResults?.episodeMatches?.length) ? (
           <div className="bg-white border border-blue-100 rounded-3xl p-10 text-center">
             <p className="text-slate-600 font-semibold mb-3">
               No items matched your current filter.
@@ -353,10 +373,22 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
               Reset Filters
             </button>
           </div>
-        )}
+        ) : null}
       </section>
 
       {/* Editorial Guide + FAQ */}
+      {(pageType === 'episode-finder' || pageType === 'story-finder') && (
+        <div className="pt-4">
+          <EpisodeExplorer
+            catalogItems={combinedDataset}
+            customDataset={customDataset}
+            episodeOverrides={episodeOverrides}
+            onOpenCatalogItem={onSelectItem}
+            onSuggestCorrection={(ep, q) => onSuggestCorrection?.(ep, q)}
+          />
+        </div>
+      )}
+
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
         <div className="bg-white border border-blue-100 rounded-3xl p-6 sm:p-10 shadow-sm">
           <h2 className="text-xl sm:text-2xl font-black text-slate-900 mb-3">

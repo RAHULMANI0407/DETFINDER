@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { signInWithEmailAndPassword } from 'firebase/auth';
+import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { auth } from '../lib/firebase';
+import { verifyAdminAccess } from '../lib/adminAuth';
 import { UserRole, User } from '../types';
 
 interface LoginProps {
@@ -21,6 +22,12 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onClose }) => {
 
     try {
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      const isAllowedAdmin = await verifyAdminAccess(cred.user);
+      if (!isAllowedAdmin) {
+        await signOut(auth);
+        setError('This account is not authorized as a DET Finder admin.');
+        return;
+      }
       onLogin({
         id: cred.user.uid,
         username: cred.user.email || 'Admin',

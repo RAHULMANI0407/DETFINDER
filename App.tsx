@@ -4,6 +4,10 @@ import { Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom'
 import { dataset as initialDataset } from './data/dataset';
 import { SearchBox } from './components/SearchBox';
 import { ResultCard } from './components/ResultCard';
+import { EpisodeMatchCard } from './components/EpisodeMatchCard';
+import { EpisodeExplorer } from './components/EpisodeExplorer';
+import { EpisodeFeedbackModal } from './components/EpisodeFeedbackModal';
+import { sortSearchResultMatches } from './lib/searchEngine';
 import { FollowPopup } from './components/FollowPopup';
 import { AIAssistant } from './components/AIAssistant';
 import { Login } from './components/Login';
@@ -15,10 +19,11 @@ import { RequestModal } from './components/RequestModal';
 import { AnnouncementDisplay } from './components/AnnouncementDisplay';
 import { LandingPageView } from './components/LandingPageView';
 import { useSeoMeta } from './seo/useSeoMeta';
-import { ContentType, Language, SearchResult, SiteSettings, User, UserRole, ContentItem } from './types';
+import { ContentType, Language, SearchResult, SiteSettings, User, UserRole, ContentItem, EpisodeMatch, EpisodeOverride } from './types';
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { auth, db } from './lib/firebase';
+import { verifyAdminAccess } from './lib/adminAuth';
 
 const DEFAULT_SITE_SETTINGS: SiteSettings = {
   adSlots: {
@@ -59,6 +64,8 @@ const App: React.FC = () => {
   const [showFollowPopup, setShowFollowPopup] = useState(false);
   const [hasClosedFollowPopup, setHasClosedFollowPopup] = useState(false);
   const [selectedItem, setSelectedItem] = useState<ContentItem | null>(null);
+  const [episodeOverrides, setEpisodeOverrides] = useState<Record<string, EpisodeOverride>>({});
+  const [feedbackEpisode, setFeedbackEpisode] = useState<{ episode: EpisodeMatch; query: string } | null>(null);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [requestModal, setRequestModal] = useState<{
     isOpen: boolean;
@@ -69,13 +76,19 @@ const App: React.FC = () => {
 
   // Listen to Firebase Auth state & load Firestore content + settings
   useEffect(() => {
-    const unsubscribeAuth = onAuthStateChanged(auth, (firebaseUser) => {
+    const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
-        setUser({
-          id: firebaseUser.uid,
-          username: firebaseUser.email || 'Admin',
-          role: UserRole.ADMIN,
-        });
+        const isAllowedAdmin = await verifyAdminAccess(firebaseUser);
+        if (isAllowedAdmin) {
+          setUser({
+            id: firebaseUser.uid,
+            username: firebaseUser.email || 'Admin',
+            role: UserRole.ADMIN,
+          });
+        } else {
+          setUser(null);
+          setShowAdmin(false);
+        }
       } else {
         setUser(null);
         setShowAdmin(false);
@@ -138,8 +151,22 @@ const App: React.FC = () => {
       }
     };
 
+    const fetchEpisodeOverrides = async () => {
+      try {
+        const snap = await getDocs(collection(db, 'episode_overrides'));
+        const map: Record<string, EpisodeOverride> = {};
+        snap.docs.forEach((d) => {
+          map[d.id] = { ...(d.data() as EpisodeOverride), id: d.id };
+        });
+        setEpisodeOverrides(map);
+      } catch (err) {
+        console.error('Failed to load episode_overrides:', err);
+      }
+    };
+
     fetchFirestoreContent();
     fetchSiteSettings();
+    fetchEpisodeOverrides();
 
     const timer = setTimeout(() => {
       setShowFollowPopup(true);
@@ -237,27 +264,10 @@ const App: React.FC = () => {
 
   const allFilteredResults = useMemo(() => {
     if (searchResults) {
-      let items = [...searchResults.matches];
+      let items = sortSearchResultMatches(searchResults);
       if (activeCategory !== 'All') {
         items = items.filter(item => item.type === activeCategory);
       }
-      items.sort((a, b) => {
-        const typeA = searchResults.matchTypeMap?.[a.id] || '';
-        const typeB = searchResults.matchTypeMap?.[b.id] || '';
-        const priority: Record<string, number> = { 
-          'Title-match': 1, 
-          'Story-based': 2, 
-          'Event-based': 3, 
-          'Scene-based': 4, 
-          'Keyword-based': 5 
-        };
-        const pA = priority[typeA] || 99;
-        const pB = priority[typeB] || 99;
-        if (pA !== pB) return pA - pB;
-        const scoreA = searchResults.relevanceScoreMap?.[a.id] || 0;
-        const scoreB = searchResults.relevanceScoreMap?.[b.id] || 0;
-        return scoreB - scoreA;
-      });
       return items;
     }
     if (activeCategory !== 'All') {
@@ -360,6 +370,11 @@ const App: React.FC = () => {
           });
         }}
       />
+      <EpisodeFeedbackModal
+        episode={feedbackEpisode?.episode || null}
+        query={feedbackEpisode?.query || ''}
+        onClose={() => setFeedbackEpisode(null)}
+      />
       <RequestModal
         isOpen={requestModal.isOpen}
         onClose={() => setRequestModal((prev) => ({ ...prev, isOpen: false }))}
@@ -379,6 +394,8 @@ const App: React.FC = () => {
           onBulkAddItems={handleBulkAddItems}
           siteSettings={siteSettings}
           onUpdateSettings={setSiteSettings}
+          episodeOverrides={episodeOverrides}
+          onUpdateEpisodeOverrides={setEpisodeOverrides}
         />
       )}
 
@@ -526,7 +543,9 @@ const App: React.FC = () => {
                 pageType="episode-finder"
                 combinedDataset={combinedDataset}
                 customDataset={customDataset}
+                episodeOverrides={episodeOverrides}
                 onSelectItem={setSelectedItem}
+                onSuggestCorrection={(episode, query) => setFeedbackEpisode({ episode, query })}
                 onReportBroken={(item) =>
                   setRequestModal({ isOpen: true, type: 'broken_link', title: item.title, itemId: item.id })
                 }
@@ -540,7 +559,9 @@ const App: React.FC = () => {
                 pageType="tamil-movies"
                 combinedDataset={combinedDataset}
                 customDataset={customDataset}
+                episodeOverrides={episodeOverrides}
                 onSelectItem={setSelectedItem}
+                onSuggestCorrection={(episode, query) => setFeedbackEpisode({ episode, query })}
                 onReportBroken={(item) =>
                   setRequestModal({ isOpen: true, type: 'broken_link', title: item.title, itemId: item.id })
                 }
@@ -554,7 +575,9 @@ const App: React.FC = () => {
                 pageType="story-finder"
                 combinedDataset={combinedDataset}
                 customDataset={customDataset}
+                episodeOverrides={episodeOverrides}
                 onSelectItem={setSelectedItem}
+                onSuggestCorrection={(episode, query) => setFeedbackEpisode({ episode, query })}
                 onReportBroken={(item) =>
                   setRequestModal({ isOpen: true, type: 'broken_link', title: item.title, itemId: item.id })
                 }
@@ -568,7 +591,9 @@ const App: React.FC = () => {
                 pageType="doraemon-tamil"
                 combinedDataset={combinedDataset}
                 customDataset={customDataset}
+                episodeOverrides={episodeOverrides}
                 onSelectItem={setSelectedItem}
+                onSuggestCorrection={(episode, query) => setFeedbackEpisode({ episode, query })}
                 onReportBroken={(item) =>
                   setRequestModal({ isOpen: true, type: 'broken_link', title: item.title, itemId: item.id })
                 }
@@ -594,7 +619,7 @@ const App: React.FC = () => {
               </div>
             )}
             
-            <SearchBox onSearch={handleSearch} isLoading={isLoading} setIsLoading={setIsLoading} activeCategory={activeCategory} customDataset={customDataset} />
+            <SearchBox onSearch={handleSearch} isLoading={isLoading} setIsLoading={setIsLoading} activeCategory={activeCategory} customDataset={customDataset} episodeOverrides={episodeOverrides} />
             
             {searchResults?.didYouMean && (
               <p className="mt-4 text-sm text-blue-500 italic">Did you mean: <button onClick={() => handleSearch({matches: combinedDataset.filter(d => d.title.toLowerCase().includes(searchResults.didYouMean!.toLowerCase())), isLowConfidence: true}, searchResults.didYouMean!)} className="font-bold underline hover:text-blue-700">{searchResults.didYouMean}</button>?</p>
@@ -604,6 +629,17 @@ const App: React.FC = () => {
 
         <AdSlot enabled={siteSettings.adSlots.belowHero} slotId={siteSettings.adSlotIds.belowHero} />
 
+        {/* 4-Mode Episode Intelligence Explorer (Scene, Characters, Gadgets, Emotions) */}
+        {!isShowingList && (
+          <EpisodeExplorer
+            catalogItems={combinedDataset}
+            customDataset={customDataset}
+            episodeOverrides={episodeOverrides}
+            onOpenCatalogItem={setSelectedItem}
+            onSuggestCorrection={(episode, query) => setFeedbackEpisode({ episode, query })}
+          />
+        )}
+
         {isShowingList && (
           <section id="results-section" className={`max-w-7xl mx-auto px-4 sm:px-6 py-10 transition-all duration-300 ease-in-out ${isTransitioning ? 'opacity-0 translate-y-6 scale-95' : 'opacity-100 translate-y-0 scale-100'}`}>
             {currentQuery && (
@@ -611,6 +647,17 @@ const App: React.FC = () => {
                 <p className="text-slate-500 text-xs mb-1 font-bold uppercase tracking-wider">Search query:</p>
                 <h3 className="text-xl sm:text-2xl font-black text-blue-600 tracking-tight leading-tight">"{currentQuery}"</h3>
               </div>
+            )}
+
+            {/* LIKELY SEASON & EPISODE MATCHES */}
+            {searchResults?.episodeMatches && searchResults.episodeMatches.length > 0 && (
+              <EpisodeMatchCard
+                episodes={searchResults.episodeMatches}
+                catalogItems={combinedDataset}
+                query={currentQuery}
+                onOpenCatalogItem={setSelectedItem}
+                onSuggestCorrection={(episode) => setFeedbackEpisode({ episode, query: currentQuery })}
+              />
             )}
 
             {/* BEST MATCH: Perfect hits */}
@@ -664,7 +711,7 @@ const App: React.FC = () => {
               </div>
             )}
 
-            {allFilteredResults.length === 0 && (
+            {allFilteredResults.length === 0 && !(searchResults?.episodeMatches?.length) && (
               <div className="text-center py-20 bg-white rounded-3xl border-2 border-dashed border-slate-200 shadow-inner">
                 <div className="text-6xl mb-6">🛸</div>
                 <h4 className="text-xl font-black text-slate-800 mb-2">No results found</h4>
