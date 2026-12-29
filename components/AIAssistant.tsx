@@ -65,7 +65,7 @@ export const AIAssistant: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-[100px] md:bottom-6 right-6 z-[60] flex flex-col items-end">
+    <div className="fixed bottom-[124px] md:bottom-6 right-4 md:right-6 z-[60] flex flex-col items-end">
       {/* Chat Window */}
       {isOpen && (
         <div className="mb-4 w-[90vw] sm:w-[380px] h-[500px] bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-blue-100 overflow-hidden flex flex-col animate-in fade-in slide-in-from-bottom-8 duration-300">
